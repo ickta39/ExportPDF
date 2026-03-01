@@ -18,9 +18,21 @@ SCOPES = ["https://www.googleapis.com/auth/drive"]
 MIME_FOLDER = "application/vnd.google-apps.folder"
 MIME_DOCUMENT = "application/vnd.google-apps.document"
 
+EXPORT_TYPES = {
+    "pdf": {
+        "extension": "pdf",
+        "mime": "application/pdf"
+    },
+    "markdown": {
+        "extension": "md",
+        "mime": "text/markdown"
+    }
+}
+
 parser = argparse.ArgumentParser(description="ExportPDF")
 
 parser.add_argument("folder")
+parser.add_argument("--type", choices=EXPORT_TYPES.keys(), default="markdown")
 
 args = parser.parse_args()
 
@@ -34,14 +46,14 @@ def sanitize_filename(filename):
 
     return clean_name
 
-def exportPDF(service, output, item):
-    fn = f"{output}{sanitize_filename(item['name'])}.md"
+def export(service, output, item, export_type: dict[str, str]):
+    fn = f"{output}{sanitize_filename(item['name'])}.{export_type['extension']}"
     if os.path.exists(fn):
         print(f"Duplicate! Ignoring: {fn}")
         return
 
 
-    request = service.files().export_media(fileId=item["id"], mimeType="text/markdown")
+    request = service.files().export_media(fileId=item["id"], mimeType=export_type["mime"])
     file = io.BytesIO()
     downloader = MediaIoBaseDownload(file, request)
 
@@ -75,7 +87,7 @@ def loopupFolder(service, folder_id: str, nest):
                 loopupFolder(service, item["id"], nest + item["name"] + "/")
                 continue
 
-            exportPDF(service, nest, item)
+            export(service, nest, item, EXPORT_TYPES[args.type])
     except Exception as e:
         print(traceback.print_exception(e))
 
@@ -98,10 +110,10 @@ def main():
             flow = InstalledAppFlow.from_client_secrets_file(
                 "creds.json", SCOPES
             )
-        creds = flow.run_local_server(port=0)
-        # Save the credentials for the next run
-        with open("token.json", "w") as token:
-            token.write(creds.to_json())
+            creds = flow.run_local_server(port=0)
+            # Save the credentials for the next run
+            with open("token.json", "w") as token:
+                token.write(creds.to_json())
 
     try:
         service = build("drive", "v3", credentials=creds)
